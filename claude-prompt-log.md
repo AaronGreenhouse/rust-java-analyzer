@@ -2136,3 +2136,167 @@ The log will keep splitting this way whenever you switch branches with entries n
 
 <ide_opened_file>The user opened the file /Users/aaron/VSCode Examples/rust-java-analyzer/claude-prompt-log.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
 commit and push, including claude log
+
+### Response
+
+I committed the prompt log as 3b255a1 on the issue #8 branch and pushed it. The branch on GitHub now matches your local one.
+
+The log was the only file that had changed. It includes the entries I put back in order after the branch switches.
+
+## 2026-12-18 19:06 EST
+
+### Prompt
+
+let's continue the issue #8 review.  It's been three weeks, and I don't remember exactly what I was doing.
+
+### Response
+
+Here's where we are. The branch `8-use-a-subagent-to-check-the-analysis-description` is in sync with GitHub, and the README went to `main` separately in PR #10, which is merged.
+
+**The job.** We're working through the subagent's review of the analysis spec ([2026-11-issue-8-spec-review.md](analyses/reviews/immutable/2026-11-issue-8-spec-review.md)) one item at a time. Each decision goes into [2026-11-issue-8-decisions.md](analyses/reviews/immutable/2026-11-issue-8-decisions.md), numbered to match the review. Nothing has been applied to the spec or the tests yet. That comes once all items are decided. The rule we're following is your toy-project principle: choose the simplest fix that keeps the analysis as sound as possible.
+
+**Decided so far (items 1.1 to 1.9):**
+- **IMM-LAMBDA:** an immutable interface that isn't sealed and has at most one abstract method is an error.
+- **Limitations:** two new bullets, for classes created at run time (`Proxy`) and for reading static fields during class initialization.
+- **Record components:** results for a component's field go on the component.
+- **Type annotations:** annotations within a type are ignored, with a new test file required.
+- **Trusted library types:** `String` and the boxed primitives.
+- **Compiler-generated fields:** they aren't checked.
+- **New tests:** static fields in enum constant bodies, and a type parameter that shadows a class name.
+- **Sealed classes:** no closed-world positive, and no result on `permits`.
+- **Deferred:** "the guarantee holds only if there are no errors" goes to item 2.4.
+
+**Next is 1.10, interface constants.** The review marks it covered, but points to a real inconsistency, raised as 4.6.
+
+- **Interfaces:** IMM-SUPERINTERFACE requires every superinterface of an immutable interface to be immutable, so that inherited constants like `int[] TABLE` get checked. So `@Immutable interface Shape extends Comparable<Shape>` is an error, and so is `extends Cloneable`.
+- **Classes:** an immutable class may implement any interface, including `Comparable` or `Serializable`. Constants it inherits are listed as a limitation.
+
+The same risk is handled two different ways. In both cases the constant can be reached through the immutable type's name: `Circle.TABLE[0] = 5` works just as well as `Shape.TABLE[0] = 5`.
+
+There are three ways to make it consistent:
+
+1. **Check inherited constants, not superinterfaces (recommended).** Replace IMM-SUPERINTERFACE with a rule saying that constants an immutable class or interface inherits from a superinterface that isn't immutable must satisfy IMM-FIELD-TYPE. It's sound, it applies to classes and interfaces alike, and it removes the Limitations bullet. `Comparable`, `Serializable` and `Cloneable` declare no constants, so they become allowed everywhere. The cost is a walk up the superinterfaces that collects their fields. For library interfaces that means reading class files, which the spec already allows.
+2. **Lax for both.** Drop IMM-SUPERINTERFACE, and make the Limitations bullet cover interfaces too. It's the simplest option but the least sound.
+3. **Strict for both.** Immutable classes may only implement immutable interfaces. It's sound, but it rules out `Comparable` and `Serializable` on every immutable class, which costs too much.
+
+Option 1 changes the supertypes tests. `extends Cloneable` would become satisfied. `MutableParent`, with its `int[] TABLE`, would still be an error, but under the new rule, and a class version of the same case would be added.
+
+Which way do you want to go?
+
+## 2026-12-18 19:09 EST
+
+### Prompt
+
+Hold on this; did we address 1.5, because I have a note that says to resume work there.
+
+### Response
+
+Yes, 1.5 is done. The decisions document has it as [1.5a and 1.5b](analyses/reviews/immutable/2026-11-issue-8-decisions.md#L201), committed in b2619d5:
+
+- **1.5a:** a sealed class doesn't get the "trivially satisfied" IMM-SUBCLASS positive that `final` classes get. Each permitted subclass is checked like any other subclass.
+- **1.5b:** the `permits` clause gets no result. An unmarked permitted subtype is reported on its own `extends` or `implements` clause.
+
+No tests change for either one.
+
+Your note probably dates from the first time you stepped away, on 2026-11-24. At that point we had finished 1.4, and the session notes and my memory both said to resume at 1.5. You came back later that day, and we did 1.5 through 1.9 before stopping. The decisions document, the session notes and my memory all now say 1.1 to 1.9 are done and 1.10 is next.
+
+So we can pick up at 1.10, the interface constants question I just laid out.
+
+## 2026-12-18 19:15 EST
+
+### Prompt
+
+You say "For library interfaces that means reading class files, which the spec already allows."  Where else is accessing currently classfiles required?
+
+### Response
+
+Right now, almost nowhere. The spec allows reading class files (Scope, [Immutable.md:23](analyses/Immutable.md#L23)), but under the current rules the review found only two places where they're actually needed (section 3, item 3):
+
+1. **Shadowing by a member type inherited from a library class.** For example, inside `class M extends AbstractMap<K,V>`, the simple name `Entry` means the inherited `Map.Entry`, even if the package also has an `@Immutable class Entry`. A resolver that only sees source would pick the source `Entry`, which is unsound. This affects IMM-FIELD-TYPE, and in an even less likely form IMM-MARK. The review calls both very unlikely.
+2. **IMM-LAMBDA on an interface that extends a library interface.** Counting `@Immutable interface X extends Runnable`'s abstract methods means reading `Runnable`. But IMM-SUPERINTERFACE already makes that interface an error. So a rough answer such as "unknown, so report it" would be acceptable, and the class file isn't strictly needed.
+
+Everything else works without class files. Our decisions so far don't change that: the trusted types in 1.4a are a hard-coded list of names. The review's overall verdict is that an implementation could skip class-file reading entirely and lose only those two cases.
+
+So I understated the cost of option 1 for interface constants. It would make class files needed in two ordinary cases, not just rare corners:
+
+- **Collecting inherited constants:** every immutable class that implements `Comparable` or `Serializable` would need those interfaces read to confirm they have no constants.
+- **IMM-LAMBDA:** once `@Immutable interface Shape extends Comparable<Shape>` is allowed, it's no longer an error case. Counting its abstract methods (does it have at most one, given `compareTo`?) then needs `Comparable`'s class file.
+
+There's a variant that avoids class files and keeps option 1's consistency and soundness:
+
+**1b. A hard-coded list of library interfaces known to have no constants.** For example `Comparable`, `Serializable`, `Cloneable`, `Runnable`, `AutoCloseable` and `Iterable`, each listed with its number of abstract methods. This works like the trusted types in 1.4a. Any other library superinterface is treated as possibly holding constants and is reported, so the analysis stays sound. IMM-LAMBDA uses the listed method counts.
+
+Option 2 (lax for both) also needs no class files, but it's the least sound.
+
+Do you want to go with 1b, or weigh it against the others first?
+
+## 2026-12-18 19:26 EST
+
+### Prompt
+
+Yes, I like 1b.  I was already thinking that as I was reading through.
+
+Okay, new design principle to be recorded and enforced: It is fine to use classfiles for name resolution, as it is required to for correct resolution.  The analysis itself should avoid using classfiles.
+
+### Response
+
+I recorded both decisions in [the decisions document](analyses/reviews/immutable/2026-11-issue-8-decisions.md).
+
+**Design principle P1, library class files are for name resolution only.** It has its own section near the top, ahead of the numbered decisions.
+- **The principle:** class files may be read for name resolution, but the analysis rules must not depend on them. Anything a rule needs to know about a library type is hard-coded in the spec.
+- **Spec change:** it replaces the Scope paragraph in [Immutable.md](analyses/Immutable.md#L23). The Scope paragraph currently uses `Runnable` as an example of a rule reading a class file, which P1 now rules out.
+- **Earlier decisions:** I checked them against P1. 1.4a's trusted types are a hard-coded list, so they comply. 1.1's IMM-LAMBDA counting complies once 1.10 is applied, because 1.10 supplies the method lists. The rest don't involve library types.
+- **Enforcement:** I saved P1 to memory, so I'll apply it to every rule we propose from now on.
+
+**Decision 1.10, interface constants (option 1b).** This also settles 4.6.
+- **The rule:** IMM-SUPERINTERFACE now applies to classes and interfaces alike. Every direct superinterface of an immutable type must be *constant-safe*, meaning one of:
+  - an immutable interface;
+  - a source interface whose constants pass IMM-FIELD-TYPE and whose own superinterfaces are constant-safe;
+  - one of six listed library interfaces: `Comparable`, `Serializable`, `Cloneable`, `Runnable`, `AutoCloseable` and `Iterable`.
+
+  Any other library interface is reported.
+- **What the table gives IMM-LAMBDA:** each listed interface comes with its abstract methods, so IMM-LAMBDA never needs a class file. I checked the table with `javap` against JDK 26: none of the six declares a field, and their abstract methods are as listed.
+- **Limitations:** the bullet on constants inherited by a class is removed.
+- **Tests:** the entry spells out the changes. In short:
+  - classes that implement `MutableConstants` become violations;
+  - `extends Cloneable`, `ExtendsUnmarkedChild` and `ExtendsMutableGenericInterface` become satisfied;
+  - new cases cover `RandomAccess` (constant-free but not listed), a transitive interface, and `Runnable` with IMM-LAMBDA.
+
+The progress markers in the decisions document, the session notes and my memory now say 1.1 to 1.10 are done and 1.11, inherited fields, is next. I also brought the session notes' out-of-date "state" section up to date. Nothing is committed yet.
+
+## 2026-12-18 19:31 EST
+
+### Prompt
+
+What is "MutableConstants"
+
+### Response
+
+`MutableConstants` is a helper interface in the test file [SuperinterfaceOfClass.java](java/src/test/java/io/github/aarongreenhouse/testcases/immutable/supertypes/SuperinterfaceOfClass.java). It isn't marked `@Immutable`, and its one constant has a mutable type:
+
+```java
+interface MutableConstants {
+    int[] SHARED = {1, 2};
+}
+```
+
+That file tests what happens when an immutable class, enum or record implements an interface like this:
+
+```java
+@Immutable
+class ClassImplementsMutable
+        // IMM-SUPERINTERFACE not applicable: ClassImplementsMutable is a class
+        implements MutableConstants {}
+```
+
+`ClassImplementsMutable` inherits `SHARED`, so any code can write `ClassImplementsMutable.SHARED[0] = 99`. That changes static state reachable through an immutable type. Today the spec allows it: IMM-SUPERINTERFACE applies only to interfaces, so the comments say "not applicable", and a NOTE in the file calls it a known limitation.
+
+Under decision 1.10, `MutableConstants` is not constant-safe, because `int[]` fails IMM-FIELD-TYPE. So those three cases (the class, the enum and the record) become IMM-SUPERINTERFACE violations, and the NOTE about the limitation goes away.
+
+It's the class counterpart of `MutableParent` in `SuperinterfaceViolated.java`, which has `int[] TABLE` and is already an error when an immutable interface extends it.
+
+## 2026-12-18 19:31 EST
+
+### Prompt
+
+commit and push, including claude log

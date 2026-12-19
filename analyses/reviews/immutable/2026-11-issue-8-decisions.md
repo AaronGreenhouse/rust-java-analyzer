@@ -8,9 +8,29 @@ A record of what we decide while working through the spec review. Nothing here i
 
 Guiding principle: this is a toy project. Choose the simplest fix that keeps the analysis as sound as possible, even when that makes it stricter than it needs to be.
 
+## Design principles
+
+These apply to every decision. Decisions made before a principle was adopted have been checked against it.
+
+### P1. Library class files are for name resolution only
+
+**Principle.** Library class files may be read for name resolution, because Java's scoping rules require it. The rules of the analysis must not depend on what is in library class files. Anything a rule needs to know about a library type is hard-coded in the spec instead.
+
+**Why.** Correct name resolution can't avoid class files. For example, inside `class M extends AbstractMap<K, V>`, the simple name `Entry` means the inherited `Map.Entry`, and only `AbstractMap`'s class file shows that. But keeping the rules themselves free of class files keeps the analysis simple, and makes each rule's behavior on library types visible in the spec.
+
+**Change to `analyses/Immutable.md`.** In Scope, replace the paragraph that begins "The analyzed source is assumed to compile" with:
+
+> The analyzed source is assumed to compile. So the analyzer has, at minimum, the class files of the Java standard library, along with any other libraries the source needs. It may read them for name resolution only: to find the types in a package, and the member types and supertypes of library types, as Java's scoping rules require (JLS §6.4.1, §8.5). The rules themselves do not depend on the contents of library class files. What a rule needs to know about a library type, such as which library types are trusted to be immutable, is given in this specification. Being able to read a library type does not make it part of the analyzed source.
+
+**Earlier decisions checked against it.**
+
+- **1.4a:** the trusted library types are a hard-coded list. It complies.
+- **1.1:** IMM-LAMBDA counts abstract methods inherited from superinterfaces. A library superinterface used to make an interface an IMM-SUPERINTERFACE error anyway. Under 1.10, the only library superinterfaces allowed are those on its list, which gives their abstract methods. It complies once 1.10 is applied.
+- **The others** don't involve library types.
+
 Sections and numbers follow the review, so decision 1.2 answers review item 1.2. Review items with no decision yet are listed under [Open](#open).
 
-**Progress:** review items 1.1 to 1.9 are processed. Next is review item 1.10, interface constants. Items 1.10 onward are not processed yet, even where the Open list already has a proposal for them.
+**Progress:** review items 1.1 to 1.10 are processed, and 4.6 is settled by 1.10. Next is review item 1.11, inherited fields. Items 1.11 onward are not processed yet, even where the Open list already has a proposal for them.
 
 Review bullets that need no decision are not recorded below. In 1.3 and 1.4, those bullets only confirm that the spec covers something. One exception: the fifth bullet of 1.4, which suggests calling an enum with constant bodies "implicitly sealed". We left the spec's wording as it is, because 1.5a gives sealed classes no positive result.
 
@@ -319,11 +339,81 @@ class Peek {
 
 **Effect on the tests.** None. Limitations are not tested.
 
+### 1.10 Interface constants (also settles 4.6)
+
+**Rule:** IMM-SUPERINTERFACE, which now applies to classes as well as interfaces, and Limitations.
+
+**Problem.** The review marks interface constants as covered, but item 4.6 points out an inconsistency in how inherited constants are handled:
+
+- **Interfaces:** IMM-SUPERINTERFACE requires each superinterface of an immutable interface to be immutable, so that inherited constants such as `int[] TABLE` are checked. So `@Immutable interface Shape extends Comparable<Shape>` is an error, as is `extends Cloneable`.
+- **Classes:** an immutable class may implement any interface. The constants it inherits are listed as a limitation.
+
+The risk is the same in both cases. An inherited constant can be reached through the immutable type's name: `Circle.TABLE[0] = 5` works as well as `Shape.TABLE[0] = 5`.
+
+**Decision.** Check inherited constants for classes and interfaces alike, without reading class files (P1). Replace the IMM-SUPERINTERFACE paragraph, and the paragraph after it that begins "A class that is immutable does not need its superinterfaces to be immutable", with:
+
+> Rule IMM-SUPERINTERFACE: If a class or interface is immutable, each of its direct superinterfaces must be *constant-safe*. It is an error if one is not. An immutable type with no superinterfaces satisfies the rule. An interface is constant-safe if it is one of:
+>
+> - an interface that is declared immutable. Its own fields are checked by the field rules.
+> - an interface in the analyzed source whose declared fields all satisfy IMM-FIELD-TYPE, and whose direct superinterfaces are all constant-safe
+> - one of the known constant-free library interfaces listed below
+>
+> Without this rule, a constant inherited from a superinterface, such as `int[] TABLE = {1, 2};`, would be part of the immutable type's static state without having its type checked.
+>
+> The known constant-free library interfaces declare no fields. Each is listed with its abstract methods, which IMM-LAMBDA counts:
+>
+> | Interface | Abstract methods |
+> | --- | --- |
+> | `java.lang.Comparable<T>` | `int compareTo(T)` |
+> | `java.io.Serializable` | none |
+> | `java.lang.Cloneable` | none |
+> | `java.lang.Runnable` | `void run()` |
+> | `java.lang.AutoCloseable` | `void close()` |
+> | `java.lang.Iterable<T>` | `Iterator<T> iterator()` |
+>
+> Any other interface outside the analyzed source is not constant-safe, even if in fact it declares no constants.
+
+Also:
+
+- **Limitations:** remove the bullet "Interface constants inherited by an immutable class". The rule now covers them.
+- **IMM-LAMBDA:** in the implementation note, add that abstract methods inherited from a known constant-free library interface are taken from the table, not from its class file.
+- **Future work:** add "extending the list of known constant-free library interfaces".
+
+**Why.**
+
+- **Sound:** every inherited constant is either checked by IMM-FIELD-TYPE or comes from an interface known to declare none. An unknown library interface is reported.
+- **Consistent:** the same rule for classes and interfaces, so the limitation goes away.
+- **Simple, and complies with P1:** a walk up the source superinterfaces, plus a fixed list. The list was checked with `javap` against JDK 26: none of the six interfaces declares a field, and their abstract methods are as listed. `Iterable`'s `forEach` and `spliterator` are default methods.
+- **Practical:** immutable classes and interfaces can now use `Comparable`, `Serializable` and the others.
+
+Options considered and not taken:
+
+- **Reading the superinterfaces' constants from class files:** this breaks P1. It would also make IMM-LAMBDA depend on class files whenever an immutable interface extends a library interface.
+- **Lax for both:** drop IMM-SUPERINTERFACE, and widen the limitation to interfaces. Simpler, but less sound.
+- **Strict for both:** immutable classes may implement only immutable interfaces. This rules out `Comparable` and `Serializable` everywhere.
+
+**Effect on the tests.**
+
+- **`supertypes/SuperinterfaceOfClass.java`:** rewrite it. Its classes, enum and record that implement `MutableConstants` (`int[] SHARED`) become IMM-SUPERINTERFACE violations, and the NOTE about the limitation goes. Add satisfied cases:
+  - an immutable class implementing a source interface whose only constant is an `int`;
+  - an immutable class implementing `Comparable` and `Serializable`.
+
+  Also add a violated case: an immutable class implementing `java.util.RandomAccess`. It declares no constants, but it isn't on the list.
+- **`supertypes/SuperinterfaceViolated.java`:**
+  - `ExtendsLibraryInterface` (`extends Cloneable`) becomes satisfied, so move it to `SuperinterfaceSatisfied.java`. Replace it with an interface that extends `java.util.RandomAccess`.
+  - `ExtendsUnmarkedChild` becomes satisfied, because `UnmarkedChild` declares no constants and its superinterface is immutable. `UnmarkedChild`'s own IMM-SUBINTERFACE error stays. Move it to the satisfied file with a note.
+  - `ExtendsMutableGenericInterface` becomes satisfied, because `MutableGenericParent` declares no constants. Move it to the satisfied file.
+  - `ExtendsMutableInterface`, `MutableListedFirst` and `MutableListedSecond` stay violated, because of `MutableParent`'s `int[] TABLE`.
+  - Add a transitive case: a source interface with no constants of its own that extends `MutableParent` is not constant-safe, so an immutable interface that extends it is violated.
+- **`anonymous/LambdaViolated.java` and `LambdaSatisfied.java`:** add `@Immutable interface Job extends Runnable {}`, violated with one abstract method inherited from the table. Also add one that extends `Runnable` and declares a second abstract method, which is satisfied.
+- **`supertypes/package-info.java`:** update the description of IMM-SUPERINTERFACE.
+
 ## Open
 
 Not decided yet. These are numbered by review item, with the proposals from the discussion so far.
 
 - **1.22 Types outside the analyzed source:** don't trust library classes marked `@Immutable`. A type outside the source is not immutable, which is the current behavior, so the spec only needs to say so.
+- **4.6 Superinterface asymmetry:** settled by 1.10.
 - **2.6 Ambiguous result placement:** report the results for the implicit `Object` superclass, for no superinterfaces, for IMM-LAMBDA, and for constants on the type's declaration. Record components are decided in 1.3a.
 - **2.4 The meaning of a positive result and of the overall guarantee:** also decide 1.6a and 4.8 here. They all ask the spec to say that the guarantee holds only when the analysis reports no errors.
 - All other review items in sections 1, 2, and 4 have no proposal yet.
