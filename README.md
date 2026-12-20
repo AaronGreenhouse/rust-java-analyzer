@@ -33,7 +33,7 @@ The project is also a way for me to learn:
 
 ## Status
 
-I'm currently filling out the exact specification of the analysis, in [`analyses/Immutable.md`](analyses/Immutable.md), along with the Java test cases that go with it. This is an interactive process with Claude: Claude reviews the specification and the test cases, and we decide together how to resolve what the reviews find. The reviews and decisions are recorded in `analyses/reviews/`.
+I'm currently filling out the exact specification of the analysis, in [`analyses/Immutable.md`](analyses/Immutable.md), along with the Java test cases that go with it. This is an interactive process with Claude: Claude reviews the specification and the test cases, and we decide together how to resolve what the reviews find. The reviews and decisions are recorded in [`analyses/reviews/`](analyses/reviews/).
 
 Once the specification is settled, it will drive the Java implementation of the analyzer, and then the Rust one. There is no analyzer code yet.
 
@@ -44,7 +44,7 @@ Once the specification is settled, it will drive the Java implementation of the 
 | [`java/`](java/) | The Java side: the `@Immutable` annotation and the test cases for it. |
 | `rust/` | The Rust analyzer. Not started yet. |
 | [`analyses/`](analyses/) | One description per analysis. These drive the implementation, including the annotation classes and the Java test files. |
-| `analyses/reviews/` | Design reviews of the analysis descriptions and test cases, and the decisions made on them. Each is dated, and pinned to the commit it reviewed. |
+| [`analyses/reviews/`](analyses/reviews/) | Design reviews of the analysis descriptions and test cases, and the decisions made on them. Each is dated, and pinned to the commit it reviewed. |
 | [`docs/`](docs/) | Project documentation. [`docs/logo/`](docs/logo/README.md) has the logo and describes how it is designed. |
 | [`claude-prompt-log.md`](claude-prompt-log.md) | The log of every Claude Code prompt and response (see [Development with Claude](#development-with-claude)). |
 
@@ -54,7 +54,7 @@ Where the Java analyzer's code will live is still to be decided.
 
 | Analysis | Description | Reviews |
 | --- | --- | --- |
-| Immutable | Checks that instances of a class or interface marked `@Immutable` can't change after they are created. See [`analyses/Immutable.md`](analyses/Immutable.md). | `analyses/reviews/immutable/` |
+| Immutable | Checks that instances of a class or interface marked `@Immutable` can't change after they are created. See [`analyses/Immutable.md`](analyses/Immutable.md). | [`analyses/reviews/immutable/`](analyses/reviews/immutable/) |
 
 ## Development with Claude
 
@@ -63,4 +63,4 @@ This project is developed interactively with Claude Code, and **the interaction 
 The design documents are also recorded:
 
 - the analysis description, [`analyses/Immutable.md`](analyses/Immutable.md);
-- the design reviews of that description and of its test cases, which Claude Code subagents carry out, and the decisions made on them, in `analyses/reviews/immutable/`.
+- the design reviews of that description and of its test cases, which Claude Code subagents carry out, and the decisions made on them, in [`analyses/reviews/immutable/`](analyses/reviews/immutable/).
