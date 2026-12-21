@@ -30,7 +30,7 @@ These apply to every decision. Decisions made before a principle was adopted hav
 
 Sections and numbers follow the review, so decision 1.2 answers review item 1.2. Review items with no decision yet are listed under [Open](#open).
 
-**Progress:** review items 1.1 to 1.19 are processed. Items 4.6, 4.1, 2.3 and 2.7 are settled along the way, by 1.10 and 1.13. Next is review item 1.20, cross-package and cross-compilation-unit. Items 1.20 onward are not processed yet, even where the Open list already has a proposal for them.
+**Progress:** review items 1.1 to 1.20 are processed. Items 4.6, 4.1, 2.3 and 2.7 are settled along the way, by 1.10 and 1.13. Next is review item 1.21, cyclic type references. Items 1.21 onward are not processed yet, even where the Open list already has a proposal for them.
 
 Review bullets that need no decision are not recorded below. In 1.3 and 1.4, those bullets only confirm that the spec covers something. One exception: the fifth bullet of 1.4, which suggests calling an enum with constant bodies "implicitly sealed". We left the spec's wording as it is, because 1.5a gives sealed classes no positive result.
 
@@ -594,9 +594,15 @@ Java has no import aliases, so "imported under another name" can't happen. Membe
 
 > The annotation is identified by its fully qualified name, `io.github.aarongreenhouse.promises.Immutable`. It is usually not part of the analyzed source. Like any library type, its class file is used only to resolve its name (see [Scope](#scope)), and a type is marked if the annotation's name resolves to it.
 
+**When applying.** The spec already says, in the section on the `@Immutable` annotation, that "the analyzer recognizes the annotation by its fully qualified name". So merge this text into that paragraph rather than adding it to IMM-MARK, and don't repeat the first sentence.
+
 **Why.** It follows from P1 and from the assumption that the source compiles. Finding the annotation through its class file is name resolution. IMM-MARK compares only the resolved fully qualified name, and reads nothing from the class file. Nothing needs to be hard-coded beyond the name itself.
 
 **Effect on the tests.** None. For the implementation phase: when the analyzer is run on the test cases, `java/src/main` should not be part of the analyzed source, so that the case where the annotation comes from the jar is the one tested. This is a decision about the test harness, not the spec.
+
+### 1.20 Cross-package and cross-compilation-unit
+
+Covered. No change. The `crosspackage` tests, added in PR #9, cover immutable types in `crosspackage/lib` that are extended, implemented, and used as field types from `crosspackage/app`, across several files and with marked and unmarked types in each package.
 
 ## Open
 

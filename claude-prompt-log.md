@@ -2690,3 +2690,51 @@ The progress markers in the decisions document, the session notes and my memory 
 ### Prompt
 
 commit and push, including claude log
+
+### Response
+
+I committed decision 1.19 and the prompt log as 65046ef on the issue #8 branch, and pushed it, so GitHub matches your local branch.
+
+Next is review item 1.20, cross-package and cross-compilation-unit.
+
+## 2026-12-21 16:54 EST
+
+### Prompt
+
+let's work on 1.20 cross-package and cross-compilation-unit
+
+### Response
+
+Item 1.20 needs no decision. The review lists it as covered by the `crosspackage` tests, which PR #9 added. Those tests have immutable types in `crosspackage/lib` that are extended, implemented and used as field types from `crosspackage/app`, along with marked and unmarked types in each package, all spread across several files. I'd record it as "Covered. No change."
+
+The next two items are related, and P1 decides one of them:
+
+- **1.21, cyclic type references:** covered, but the review wants it stated. Whether a type counts as immutable depends only on its marking (IMM-MARK), not on whether it passes its own checks. So `@Immutable class Node { final Node next; }`, or two types that refer to each other, need no repeated checking to reach an answer, and each type can be checked on its own. I'd add that as one sentence after IMM-MARK. It's closely tied to 2.4, the "guarantee holds only with no errors" point we deferred. This sentence is the reason that point is needed, so I'd point from one to the other.
+- **1.22, library classes marked `@Immutable`:** the annotation has `CLASS` retention, so it's visible in library class files. Should a library type marked `@Immutable` be trusted? Under P1, no. Reading an annotation out of a class file is reading its contents, not resolving a name. So a library type is never immutable unless it's on a hard-coded list, such as 1.4a's trusted types. That's the current behavior, so the spec only needs to say it. The review also asks why the retention is `CLASS` rather than `SOURCE`. The honest answer now is that the analysis doesn't need it; `CLASS` just keeps the marking in compiled code for documentation and possible later tools.
+
+I also noticed something about 1.19, which we just recorded. The spec already says the analyzer "recognizes the annotation by its fully qualified name" ([Immutable.md:37](analyses/Immutable.md#L37)), so 1.19's first sentence repeats it. When we apply the decisions, 1.19's sentence should be merged into that paragraph rather than added to IMM-MARK. I'll note that in 1.19 when I record 1.20.
+
+Should I record 1.20 as covered, add that note to 1.19, and then go on to 1.21 and 1.22 as proposed?
+
+## 2026-12-21 17:03 EST
+
+### Prompt
+
+yes, record 1.20 and the 1.19 note
+
+### Response
+
+I recorded both changes in [the decisions document](analyses/reviews/immutable/2026-11-issue-8-decisions.md):
+
+- **1.20:** "Covered. No change." The entry notes that the `crosspackage` tests from PR #9 cover types that are extended, implemented and used as field types across packages and files.
+- **The 1.19 note:** a new "When applying" paragraph. The spec already says the analyzer recognizes the annotation by its fully qualified name. So 1.19's text should be merged into that paragraph instead of being added to IMM-MARK, and its first sentence shouldn't be repeated.
+
+The progress markers in the decisions document, the session notes and my memory now say 1.1 to 1.20 are done. Next is 1.21, cyclic type references. I also saved the 1.21 and 1.22 proposals in the session notes, marked as not yet agreed, in case we stop before deciding them.
+
+Nothing is committed yet.
+
+## 2026-12-21 17:10 EST
+
+### Prompt
+
+commit and push, including claude log
