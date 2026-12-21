@@ -30,7 +30,7 @@ These apply to every decision. Decisions made before a principle was adopted hav
 
 Sections and numbers follow the review, so decision 1.2 answers review item 1.2. Review items with no decision yet are listed under [Open](#open).
 
-**Progress:** review items 1.1 to 1.10 are processed, and 4.6 is settled by 1.10. Next is review item 1.11, inherited fields. Items 1.11 onward are not processed yet, even where the Open list already has a proposal for them.
+**Progress:** review items 1.1 to 1.12 are processed, and 4.6 is settled by 1.10. Next is review item 1.13, lambdas and method references. Items 1.13 onward are not processed yet, even where the Open list already has a proposal for them.
 
 Review bullets that need no decision are not recorded below. In 1.3 and 1.4, those bullets only confirm that the spec covers something. One exception: the fifth bullet of 1.4, which suggests calling an enum with constant bodies "implicitly sealed". We left the spec's wording as it is, because 1.5a gives sealed classes no positive result.
 
@@ -407,6 +407,70 @@ Options considered and not taken:
   - Add a transitive case: a source interface with no constants of its own that extends `MutableParent` is not constant-safe, so an immutable interface that extends it is violated.
 - **`anonymous/LambdaViolated.java` and `LambdaSatisfied.java`:** add `@Immutable interface Job extends Runnable {}`, violated with one abstract method inherited from the table. Also add one that extends `Runnable` and declares a second abstract method, which is satisfied.
 - **`supertypes/package-info.java`:** update the description of IMM-SUPERINTERFACE.
+
+### 1.11 Inherited fields
+
+Covered. No change. Every way an immutable type can inherit a field is handled: an immutable superclass's fields are checked by its own field rules; the `Enum` exception is settled by 1.4a; and inherited interface constants are settled by 1.10. If a subclass hides an inherited field, each declaration is checked in its own class.
+
+### 1.12 Nested, inner, local, and anonymous classes
+
+The review raised three points. All are decided. The rest of the item confirms that the spec covers nested, inner, local, and anonymous classes.
+
+#### 1.12a A member type named `Immutable` hides the imported annotation
+
+**Rule:** IMM-MARK. The annotation's name is resolved with Java's scoping rules.
+
+**Problem.** In a class body, a member type that is declared or inherited takes precedence over a single-type import of the same name (JLS §6.4.1). Checked with javac 26, for both a declared and an inherited member annotation:
+
+```java
+import io.github.aarongreenhouse.promises.Immutable;
+
+class Outer {
+    @interface Immutable {}
+    @Immutable static class X {}       // Outer.Immutable: X is NOT marked
+}
+
+class ShadowBase { @interface Immutable {} }
+class ShadowDerived extends ShadowBase {
+    @Immutable static class Y {}       // the inherited ShadowBase.Immutable: Y is NOT marked
+}
+```
+
+A resolver that looks only at the imports would treat `X` and `Y` as marked. Every other rule depends on IMM-MARK, so this matters even though the effect here is false errors rather than missed ones.
+
+**Decision.** Add this to IMM-MARK in `analyses/Immutable.md`:
+
+> The annotation's name is resolved using Java's scoping rules (JLS §6.4.1), like any other type name. A member type named `Immutable`, whether declared in the class or inherited from a supertype, hides an imported `Immutable`.
+
+**Why.** It is one sentence, and it complies with P1. When the hiding member type is inherited from a library class, finding it needs class files, but that is name resolution.
+
+**Effect on the tests.** Add `marker/ShadowedAnnotation.java`. It contains `Outer`, with `X`, and `ShadowBase` and `ShadowDerived`, with `Y`. `X` and `Y` are each marked "IMM-MARK not immutable", and each has an `int count;` field marked "IMM-FINAL-CLASS not applicable", as in `DecoyAnnotated.java`. A hiding member type inherited from a library class is not tested, because that would need a library with such a member.
+
+#### 1.12b Qualified class instance creation with a body
+
+**Rule:** IMM-ANONYMOUS. `o.new Kiosk() {}` is ignored.
+
+**Problem.** To resolve `Kiosk` in `o.new Kiosk() {}`, the analyzer needs the type of the expression `o`. That is expression typing, which is more than a syntax tree and a name resolver provide.
+
+**Decision.** Add this to IMM-ANONYMOUS in `analyses/Immutable.md`:
+
+> A qualified class instance creation with a class body, such as `o.new Kiosk() {}`, is ignored. Its class is an inner class, which IMM-INNER does not allow to be immutable.
+
+**Why it is sound.** `Kiosk` must be an inner class. If `Kiosk` is marked, IMM-INNER already reports it. If it is not marked, the anonymous class would be "not applicable" anyway. So ignoring these expressions misses no error. If `Kiosk` is an unmarked subtype of an immutable type, IMM-SUBCLASS or IMM-SUBINTERFACE reports `Kiosk` itself.
+
+**Effect on the tests.** None. A test whose expected result is "no result" would only check that nothing is reported.
+
+#### 1.12c Member classes of annotation interfaces are implicitly static
+
+**Rule:** IMM-INNER.
+
+**Problem.** The IMM-INNER section says member classes of interfaces are implicitly static (JLS §9.5), but doesn't mention annotation interfaces. Their member types are implicitly static too (JLS §9.6). Checked with javac 26: a class declared inside an `@interface` compiles as a static member class.
+
+**Decision.** In the IMM-INNER section of `analyses/Immutable.md`, change "as are member classes of interfaces (JLS §9.5)" to "as are member classes of interfaces and annotation interfaces (JLS §9.5, §9.6)".
+
+**Why.** It is a one-phrase fix, and it settles a case an implementer might otherwise get wrong.
+
+**Effect on the tests.** In `nested/InnerSatisfied.java`, add an unmarked annotation interface that contains an `@Immutable` member class. The class is marked "IMM-INNER satisfied: a member class of an annotation interface is implicitly static (JLS §9.6)". The annotation interface itself is not marked, so IMM-ANNOTATION doesn't apply to it.
 
 ## Open
 
