@@ -30,7 +30,7 @@ These apply to every decision. Decisions made before a principle was adopted hav
 
 Sections and numbers follow the review, so decision 1.2 answers review item 1.2. Review items with no decision yet are listed under [Open](#open).
 
-**Progress:** review items 1.1 to 1.13 are processed. Items 4.6, 4.1, 2.3 and 2.7 are settled along the way, by 1.10 and 1.13. Next is review item 1.14, `this` escape and reflection/serialization. Items 1.14 onward are not processed yet, even where the Open list already has a proposal for them.
+**Progress:** review items 1.1 to 1.18 are processed. Items 4.6, 4.1, 2.3 and 2.7 are settled along the way, by 1.10 and 1.13. Next is review item 1.19, how the annotation is named. Items 1.19 onward are not processed yet, even where the Open list already has a proposal for them.
 
 Review bullets that need no decision are not recorded below. In 1.3 and 1.4, those bullets only confirm that the spec covers something. One exception: the fifth bullet of 1.4, which suggests calling an enum with constant bodies "implicitly sealed". We left the spec's wording as it is, because 1.5a gives sealed classes no positive result.
 
@@ -538,6 +538,46 @@ Declaring a second abstract method with a different name avoids the error.
 > - the interface has at least two abstract method names
 
 **Effect on the tests.** Reword the IMM-LAMBDA satisfied comments in `anonymous/LambdaSatisfied.java` and `LambdaViolated.java` to name one of the two cases. For example, `Range` becomes "IMM-LAMBDA satisfied: the interface has at least two abstract method names, low and high". The satisfied cases with no abstract methods (`Marker`, `Defaults`, `Identity` and `Greeter`) already become violations under 1.1.
+
+### 1.14 `this` escape and reflection/serialization
+
+Covered. No change. The Limitations bullets "`this` escaping during construction" and "Changing final fields by other means" cover these cases, and 1.9 adds the static counterpart of `this` escape. Since 1.10 allows immutable types to implement `java.io.Serializable`, deserialization is now the most practical of these holes. The existing bullet already names it, and catching it would need analysis of method bodies such as `readObject`.
+
+### 1.15 Fields assigned in initializers vs constructors
+
+Covered. No change. Only finality is checked, so a blank final field assigned in a constructor or initializer is fine.
+
+### 1.16 `transient` and `volatile`
+
+Covered. No change. The tests cover both modifiers. A field cannot be both `volatile` and `final`, because javac rejects it.
+
+### 1.17 Annotation placement
+
+**Rule:** IMM-ANNOTATION and IMM-MARK. Annotating an annotation interface with `@Immutable` does not pass down to the types it annotates.
+
+**Problem.** The rest of the item is covered: `@Target(TYPE)` and the lack of `@Repeatable` make the other placements compile errors. One point is only implied by the spec. If someone writes an annotation such as `@ValueType` and annotates it with `@Immutable`, the declaration of `@ValueType` is an IMM-ANNOTATION error. And the types annotated `@ValueType` are not immutable, because annotations on annotations don't pass down to the types they annotate. Users may expect `@ValueType` to work as a marker, as meta-annotations do in some frameworks.
+
+**Decision.** Add this sentence to the IMM-ANNOTATION section of `analyses/Immutable.md`, after "No other rules are checked for an annotation interface":
+
+> Annotating an annotation interface with `@Immutable` does not make the types it annotates immutable. Only `@Immutable` itself marks a type.
+
+**Why.** It is one sentence, and it heads off a likely misunderstanding. No rule changes.
+
+**Effect on the tests.** `annotations/AnnotationViolated.java` has `@Immutable @interface Marked`, but no type that is annotated `@Marked`. Add:
+
+```java
+// IMM-MARK not immutable: annotated with Marked, which is itself annotated
+// @Immutable. That does not make the types it annotates immutable.
+@Marked
+class UsesMarkerAnnotation {
+    // IMM-FINAL-CLASS not applicable: UsesMarkerAnnotation is not immutable
+    int count;
+}
+```
+
+### 1.18 `@Inherited`
+
+Covered. No change. The spec says `@Immutable` is deliberately not `@Inherited`, and explains why.
 
 ## Open
 

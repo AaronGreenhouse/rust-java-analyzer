@@ -2581,3 +2581,62 @@ On the Open list, 4.1, 2.3 and 2.7 are now marked settled. The progress markers 
 ### Prompt
 
 commit and push, including claude log
+
+### Response
+
+I committed the 1.13 decisions and the prompt log as 56e376d on the issue #8 branch, and pushed. GitHub now matches your local branch.
+
+Next is review item 1.14, `this` escape and reflection/serialization.
+
+## 2026-12-21 16:26 EST
+
+### Prompt
+
+let's work on 1.14 this escape and reflection/serialization
+
+### Response
+
+Item 1.14 needs no decision. The review lists it as covered by two existing Limitations bullets in [Immutable.md](analyses/Immutable.md#L226-L227):
+
+- **`this` escaping during construction:** a constructor that leaks `this` lets other code see final fields change from their default values. Decision 1.9 adds the static counterpart right after it.
+- **Changing final fields by other means:** reflection, `sun.misc.Unsafe`, deserialization and native code.
+
+One thing has changed since the review. Decision 1.10 lets immutable types implement `Serializable`, so deserialization is now the most likely of these holes in practice. But the bullet already names it, and catching it would need analysis of method bodies (`readObject`), so I wouldn't change anything. I'd record 1.14 as: "Covered. No change. Since 1.10 allows `Serializable`, deserialization is the most practical of these holes, and the existing bullet covers it."
+
+The next four items are similar, so we could go faster. Three of them are covered and could each get one line:
+
+- **1.15, fields assigned in initializers or constructors:** only finality is checked, so a final field assigned later (a "blank final") is fine.
+- **1.16, `transient` and `volatile`:** covered by the tests. A field can't be both `volatile` and `final`, because javac rejects it.
+- **1.18, `@Inherited`:** covered. `@Immutable` isn't `@Inherited`, and the spec says so.
+
+**1.17, annotation placement,** has one partial point. Suppose someone writes their own annotation, say `@ValueType`, and annotates it with `@Immutable`. The annotation declaration is an IMM-ANNOTATION error. Types annotated `@ValueType` don't become immutable either, because annotations on annotations don't pass down to the types that use them. The spec already implies both, but users may expect it to pass down, so I'd add one sentence to IMM-ANNOTATION:
+
+> Annotating an annotation interface with `@Immutable` does not make the types it annotates immutable. Only `@Immutable` itself marks a type.
+
+The tests could add a type annotated `@ValueType`, marked "IMM-MARK not immutable", to `annotations/AnnotationViolated.java`. That file already has `Marked` and `UsesMarked`, which may already cover this, and I'd check before adding anything.
+
+Should I record 1.14 as covered, and also do 1.15 to 1.18 this way?
+
+## 2026-12-21 16:29 EST
+
+### Prompt
+
+yes, record 1.14 through 1.18 that way
+
+### Response
+
+I recorded items 1.14 through 1.18 in [the decisions document](analyses/reviews/immutable/2026-11-issue-8-decisions.md):
+
+- **1.14, `this` escape and reflection/serialization:** covered, no change. The entry notes that since 1.10 allows `Serializable`, deserialization is the most practical of these holes, and the existing Limitations bullet already names it.
+- **1.15, fields assigned in initializers or constructors:** covered, no change.
+- **1.16, `transient` and `volatile`:** covered, no change.
+- **1.17, annotation placement:** one sentence for IMM-ANNOTATION saying that marking an annotation interface `@Immutable` doesn't make the types it annotates immutable. I checked [AnnotationViolated.java](java/src/test/java/io/github/aarongreenhouse/testcases/immutable/annotations/AnnotationViolated.java), and nothing there is annotated with `@Marked`. So the decision adds a test, `UsesMarkerAnnotation`, marked "IMM-MARK not immutable". Its `int count;` field is marked "IMM-FINAL-CLASS not applicable".
+- **1.18, `@Inherited`:** covered, no change.
+
+The progress markers in the decisions document, the session notes and my memory all say items 1.1 to 1.18 are done. Next is 1.19, how the annotation is named. Nothing is committed yet.
+
+## 2026-12-21 16:30 EST
+
+### Prompt
+
+commit and push, including claude log
