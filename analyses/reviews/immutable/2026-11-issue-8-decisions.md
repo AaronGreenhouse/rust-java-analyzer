@@ -30,7 +30,7 @@ These apply to every decision. Decisions made before a principle was adopted hav
 
 Sections and numbers follow the review, so decision 1.2 answers review item 1.2. Review items with no decision yet are listed under [Open](#open).
 
-**Progress:** review items 1.1 to 1.12 are processed, and 4.6 is settled by 1.10. Next is review item 1.13, lambdas and method references. Items 1.13 onward are not processed yet, even where the Open list already has a proposal for them.
+**Progress:** review items 1.1 to 1.13 are processed. Items 4.6, 4.1, 2.3 and 2.7 are settled along the way, by 1.10 and 1.13. Next is review item 1.14, `this` escape and reflection/serialization. Items 1.14 onward are not processed yet, even where the Open list already has a proposal for them.
 
 Review bullets that need no decision are not recorded below. In 1.3 and 1.4, those bullets only confirm that the spec covers something. One exception: the fifth bullet of 1.4, which suggests calling an enum with constant bodies "implicitly sealed". We left the spec's wording as it is, because 1.5a gives sealed classes no positive result.
 
@@ -45,6 +45,8 @@ Review bullets that need no decision are not recorded below. In 1.3 and 1.4, tho
 **Decision.** Make the declaration check stricter rather than check casts:
 
 > Rule IMM-LAMBDA: It is an error for an immutable interface that is not `sealed` to have at most one abstract method. Abstract methods are counted as for a functional interface (JLS §9.8): they include methods inherited from superinterfaces, and they don't include default methods, static methods, or abstract methods that match a public method of `java.lang.Object`.
+
+**Superseded in part by 1.13b:** the way abstract methods are counted. The rule's final wording is in 1.13b.
 
 **Why it is sound.** In an intersection target, the abstract methods of all the components together must reduce to exactly one. So an immutable component of the intersection has at most one abstract method of its own, and the new rule reports it. An interface with exactly one abstract method is a functional interface, so the direct case is still caught too.
 
@@ -472,12 +474,78 @@ A resolver that looks only at the imports would treat `X` and `Y` as marked. Eve
 
 **Effect on the tests.** In `nested/InnerSatisfied.java`, add an unmarked annotation interface that contains an `@Immutable` member class. The class is marked "IMM-INNER satisfied: a member class of an annotation interface is implicitly static (JLS §9.6)". The annotation interface itself is not marked, so IMM-ANNOTATION doesn't apply to it.
 
+### 1.13 Lambdas and method references (also settles 4.1, 2.3 and 2.7)
+
+Review item 1.13 points to 1.1 and to 4.1. Items 2.3 and 2.7 are about the same rule, and 1.1 makes 2.3 matter for soundness, so all three are settled here.
+
+#### 1.13a Fix the lambda example (settles 4.1)
+
+**Rule:** IMM-LAMBDA. Wording only.
+
+**Problem.** The example at the start of the section on anonymous classes, lambdas and method references says `Source s = () -> state[0]++;   // error: lambda of immutable type Source`. But the implementation note and `anonymous/LambdaUsage.java` give the lambda no result, and put the error on the declaration of `Source`.
+
+**Decision.** In that example in `analyses/Immutable.md`:
+
+- add `// error: IMM-LAMBDA` to the line `@Immutable interface Source { int next(); }`;
+- change the comment on the lambda line to `// allowed by Java: this is why Source is an error`.
+
+**Effect on the tests.** None. The tests already put the error on the interface.
+
+#### 1.13b Count abstract method names, not signatures (settles 2.3)
+
+**Rule:** IMM-LAMBDA. This replaces the way 1.1 counts abstract methods.
+
+**Problem.** Counting a functional interface's abstract methods exactly (JLS §9.8) is hard (review item 2.3). It means substituting type arguments into inherited signatures, merging override-equivalent methods, handling erasure, and matching `Object`'s public methods by resolved parameter type. Under 1.1 the count also matters for soundness: a count that comes out too high misses an error, because an interface with one real abstract method would look like it has two.
+
+**Decision.** Count names, which can only come out too low. The rule becomes:
+
+> Rule IMM-LAMBDA: It is an error for an immutable interface that is not `sealed` to have fewer than two *abstract method names*. An abstract method name is the name of an abstract method that the interface declares or inherits, unless the interface also declares or inherits a default method with that name, or the name is `equals`, `hashCode`, or `toString`. Abstract methods inherited from a known constant-free library interface are taken from the table in IMM-SUPERINTERFACE.
+
+Rewrite the IMM-LAMBDA implementation note in `analyses/Immutable.md` to match:
+
+- **Keep:** why the rule is checked at interface declarations, and the sealed exemption.
+- **Replace:** the description of counting functional-interface methods, with the name count.
+- **Add:** the soundness argument, and the cost.
+
+**Why it is sound.** Methods with different names are never override-equivalent, so they can never be merged into one. So the number of abstract method names is never more than the number of abstract methods JLS §9.8 counts. Leaving out names that also have a default method, or that are names of `Object` methods, only lowers the count further. So whenever the real count is at most one, the name count is at most one too, and the interface is reported.
+
+**Why it is simple.** It needs only the names of the abstract and default methods, collected over the interface and its superinterfaces. There are no signatures, type substitution, erasure, or resolution of `Object` parameter types. It complies with P1. With it, every rule needs only a syntax tree, a name resolver, and an index of the source types. That strengthens the review's checkability verdict (section 3), which listed signature substitution and override-equivalence as extra needs for IMM-LAMBDA.
+
+**Cost.** Some interfaces that are not functional are reported:
+
+- interfaces whose only abstract methods share one name, such as `visit(int)` and `visit(String)`;
+- interfaces whose second abstract method has an `Object` method's name but not its signature, such as `equals(Comparer)` alongside `run()`.
+
+Declaring a second abstract method with a different name avoids the error.
+
+**Effect on the tests.** No existing result changes. Every current violated case still counts at most one name, and the satisfied `Range` and `Span` have two names. In `anonymous/LambdaViolated.java`, update the comments on cases whose explanation relied on signatures (`Comparer`, `Channel`, `FormalGreeter`), and add:
+
+- `@Immutable interface Visitor { void visit(int n); void visit(String s); }`: violated, with one abstract method name. It is not a functional interface, so this is stricter than JLS §9.8.
+- `@Immutable interface Contest { boolean equals(Contest other); void run(); }`: violated, with one abstract method name, because `equals` is not counted. Also stricter.
+- The review's substitution case. Given `interface A<T> { void m(T t); }` and `interface B { void m(String s); }`, `@Immutable interface C extends A<String>, B {}` is violated, with one abstract method name. Here the name count gets the right answer without substituting types. `A` and `B` are unmarked source interfaces with no constants, so they are constant-safe under 1.10.
+
+#### 1.13c List IMM-LAMBDA's positive cases (settles 2.7)
+
+**Rule:** IMM-LAMBDA. Positive results.
+
+**Problem.** The spec reports a positive result only where a rule defines a case, but it never lists IMM-LAMBDA's cases. The tests describe satisfied cases in five different ways.
+
+**Decision.** After the rule in `analyses/Immutable.md`, add:
+
+> An immutable interface that satisfies IMM-LAMBDA receives a positive result stating which case applies:
+>
+> - the interface is declared `sealed`
+> - the interface has at least two abstract method names
+
+**Effect on the tests.** Reword the IMM-LAMBDA satisfied comments in `anonymous/LambdaSatisfied.java` and `LambdaViolated.java` to name one of the two cases. For example, `Range` becomes "IMM-LAMBDA satisfied: the interface has at least two abstract method names, low and high". The satisfied cases with no abstract methods (`Marker`, `Defaults`, `Identity` and `Greeter`) already become violations under 1.1.
+
 ## Open
 
 Not decided yet. These are numbered by review item, with the proposals from the discussion so far.
 
 - **1.22 Types outside the analyzed source:** don't trust library classes marked `@Immutable`. A type outside the source is not immutable, which is the current behavior, so the spec only needs to say so.
 - **4.6 Superinterface asymmetry:** settled by 1.10.
+- **4.1, 2.3 and 2.7:** settled by 1.13a, 1.13b and 1.13c.
 - **2.6 Ambiguous result placement:** report the results for the implicit `Object` superclass, for no superinterfaces, for IMM-LAMBDA, and for constants on the type's declaration. Record components are decided in 1.3a.
 - **2.4 The meaning of a positive result and of the overall guarantee:** also decide 1.6a and 4.8 here. They all ask the spec to say that the guarantee holds only when the analysis reports no errors.
 - All other review items in sections 1, 2, and 4 have no proposal yet.

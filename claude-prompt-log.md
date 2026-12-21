@@ -2517,3 +2517,67 @@ Nothing is committed yet. The uncommitted changes are the 1.11 and 1.12 entries 
 ### Prompt
 
 commit and push, including claude log
+
+### Response
+
+I committed the 1.11 and 1.12 decisions and the prompt log as c3a0436 on the issue #8 branch, and pushed them. GitHub now matches your local branch.
+
+Next is review item 1.13, lambdas and method references.
+
+## 2026-12-21 16:18 EST
+
+### Prompt
+
+let's work on 1.13 lambdas and method references
+
+### Response
+
+Item 1.13 itself only points elsewhere: to 1.1, which is decided, and to 4.1, a wrong example. But two other review items are about the same rule, and our 1.1 decision makes one of them more important. Here's what I'd settle together under 1.13.
+
+**1.13a: fix the example (settles 4.1).** The spec's lambda example says `Source s = () -> state[0]++;   // error: lambda of immutable type Source`. The implementation note and the tests put the error on `interface Source` instead, and give the lambda no result. Change the comment to `// allowed by Java: this is why Source is an error`, and add `// error: IMM-LAMBDA` on the `@Immutable interface Source` line.
+
+**1.13b: count abstract method names, not signatures (settles 2.3).** Counting a functional interface's abstract methods exactly is hard (review item 2.3). It means substituting type arguments into inherited signatures, merging override-equivalent methods, handling erasure, and matching `Object`'s methods by resolved parameter type. Under 1.1 it also matters for soundness: counting too high misses an error, because an interface with one real abstract method would look like it has two.
+
+A simpler count that can only come out too low, never too high, avoids all of that:
+
+> Rule IMM-LAMBDA: It is an error for an immutable interface that is not `sealed` to have fewer than two *abstract method names*. An abstract method name is the name of an abstract method that the interface declares or inherits, unless the interface also declares or inherits a default method with that name, or the name is `equals`, `hashCode` or `toString`. Methods inherited from a known constant-free library interface are taken from the table in IMM-SUPERINTERFACE.
+
+**Why this is sound.** Two methods with different names can never be merged into one, so the number of names is never more than the real count. Leaving out names that have a default method, or that are `Object` method names, only lowers it further. So whenever the real count is at most one, this count is at most one too, and the interface is reported.
+
+**Why it's simpler.** It only needs method names collected across the superinterfaces: no signatures, substitution, erasure, or resolving `Object` parameter types. That also strengthens the review's checkability verdict. With this change, every rule needs only a syntax tree, a name resolver and an index of the source types.
+
+**The cost.** Some interfaces that aren't functional get reported. One example is an interface whose only abstract methods are overloads, like `visit(int)` and `visit(String)`. Another is one with `equals(Comparer)` and `run()`, where the `equals` isn't really `Object`'s. Adding a second, differently named abstract method fixes either one.
+
+**Effect on the tests.** None of the existing results change. Every current violated case stays violated, and the satisfied cases `Range` and `Span` have two names. Add to `LambdaViolated.java`:
+- the overload case, which is stricter than before;
+- `equals(Comparer)` plus `run()`, also stricter;
+- the review's substitution case: `C extends A<String>, B`, where `A<T>` has `m(T)` and `B` has `m(String)`. This shows the name count gets it right without substituting types.
+
+**1.13c: list the positive cases (settles 2.7).** The tests describe IMM-LAMBDA's satisfied cases five different ways. With 1.1 and 1.13b there are exactly two: "the interface is sealed" and "the interface has at least two abstract method names". List them in the spec, as IMM-FIELD-TYPE does, and reword the satisfied comments to match.
+
+Should I record these as 1.13a, 1.13b and 1.13c, also marking 4.1, 2.3 and 2.7 as settled?
+
+## 2026-12-21 16:24 EST
+
+### Prompt
+
+yes, record them as 1.13a, 1.13b and 1.13c
+
+### Response
+
+I recorded all three in [the decisions document](analyses/reviews/immutable/2026-11-issue-8-decisions.md), along with the review items they settle:
+
+- **1.13a, fix the lambda example (settles 4.1):** the error comment moves from the lambda line to `@Immutable interface Source`. The lambda line's comment changes to "allowed by Java: this is why Source is an error". No tests change.
+- **1.13b, count method names, not signatures (settles 2.3):** an immutable interface that isn't sealed is an error if it has fewer than two abstract method names. Names that also have a default method, and the names `equals`, `hashCode` and `toString`, don't count. The entry includes the final rule text, the reasons it's sound and simple, and what it costs: interfaces whose only abstract methods are overloads get reported.
+  - **1.1:** its entry now says 1.13b replaces its counting.
+  - **Existing tests:** no results change, but three comments are reworded.
+  - **New tests:** `Visitor` (overloads), `Contest` (`equals(Contest)` plus `run()`) and the review's type-substitution case, `C extends A<String>, B`. I checked that these names aren't already used in the package.
+- **1.13c, list the positive cases (settles 2.7):** the spec lists IMM-LAMBDA's two satisfied cases, "declared `sealed`" and "at least two abstract method names". The satisfied comments in the tests get reworded to match.
+
+On the Open list, 4.1, 2.3 and 2.7 are now marked settled. The progress markers in the decisions document, the session notes and my memory all say 1.1 to 1.13 are done. Next is 1.14, `this` escape and reflection/serialization. Nothing is committed yet.
+
+## 2026-12-21 16:25 EST
+
+### Prompt
+
+commit and push, including claude log
