@@ -30,7 +30,7 @@ These apply to every decision. Decisions made before a principle was adopted hav
 
 Sections and numbers follow the review, so decision 1.2 answers review item 1.2. Review items with no decision yet are listed under [Open](#open).
 
-**Progress:** review items 1.1 to 1.18 are processed. Items 4.6, 4.1, 2.3 and 2.7 are settled along the way, by 1.10 and 1.13. Next is review item 1.19, how the annotation is named. Items 1.19 onward are not processed yet, even where the Open list already has a proposal for them.
+**Progress:** review items 1.1 to 1.19 are processed. Items 4.6, 4.1, 2.3 and 2.7 are settled along the way, by 1.10 and 1.13. Next is review item 1.20, cross-package and cross-compilation-unit. Items 1.20 onward are not processed yet, even where the Open list already has a proposal for them.
 
 Review bullets that need no decision are not recorded below. In 1.3 and 1.4, those bullets only confirm that the spec covers something. One exception: the fifth bullet of 1.4, which suggests calling an enum with constant bodies "implicitly sealed". We left the spec's wording as it is, because 1.5a gives sealed classes no positive result.
 
@@ -578,6 +578,25 @@ class UsesMarkerAnnotation {
 ### 1.18 `@Inherited`
 
 Covered. No change. The spec says `@Immutable` is deliberately not `@Inherited`, and explains why.
+
+### 1.19 How the annotation is named
+
+**Rule:** IMM-MARK. The annotation is identified by its fully qualified name, and found through its class file when it isn't in the analyzed source.
+
+**Problem.** The rest of the item is covered. The tests cover:
+
+- a fully qualified name, a single-type import, and an on-demand import;
+- a decoy annotation, and a same-package decoy that hides an on-demand import.
+
+Java has no import aliases, so "imported under another name" can't happen. Member types that hide the name are settled by 1.12a. The gap: the spec doesn't say how the analyzer recognizes `io.github.aarongreenhouse.promises.Immutable` when that package is not part of the analyzed source. That is the normal case: a user's code base, or the test cases on their own, depend on the `promises` jar without containing its source. For `import io.github.aarongreenhouse.promises.*;`, the resolver even has to know that the package contains a type named `Immutable`.
+
+**Decision.** Add this to IMM-MARK in `analyses/Immutable.md`:
+
+> The annotation is identified by its fully qualified name, `io.github.aarongreenhouse.promises.Immutable`. It is usually not part of the analyzed source. Like any library type, its class file is used only to resolve its name (see [Scope](#scope)), and a type is marked if the annotation's name resolves to it.
+
+**Why.** It follows from P1 and from the assumption that the source compiles. Finding the annotation through its class file is name resolution. IMM-MARK compares only the resolved fully qualified name, and reads nothing from the class file. Nothing needs to be hard-coded beyond the name itself.
+
+**Effect on the tests.** None. For the implementation phase: when the analyzer is run on the test cases, `java/src/main` should not be part of the analyzed source, so that the case where the annotation comes from the jar is the one tested. This is a decision about the test harness, not the spec.
 
 ## Open
 

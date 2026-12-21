@@ -2640,3 +2640,53 @@ The progress markers in the decisions document, the session notes and my memory 
 ### Prompt
 
 commit and push, including claude log
+
+### Response
+
+I committed decisions 1.14 to 1.18 and the prompt log as 1f21d52 on the issue #8 branch, and pushed them. GitHub now matches your local copy.
+
+Next is review item 1.19, how the annotation is named.
+
+## 2026-12-21 16:32 EST
+
+### Prompt
+
+let's work on 1.19 how the annotation is named
+
+### Response
+
+Item 1.19 is mostly covered. The tests already cover the annotation written as a fully qualified name, through a single-type import, through an on-demand import, as a decoy annotation, and as a same-package decoy that hides an on-demand import. Java has no import aliases, so "imported under another name" can't happen. Member types that hide the name were settled by 1.12a.
+
+**The one gap.** The spec never says how the analyzer recognizes `io.github.aarongreenhouse.promises.Immutable` when that package isn't part of the analyzed source. That's the normal case: a user's code base, or our test cases run on their own, depend on the `promises` jar without containing its source. For `import io.github.aarongreenhouse.promises.*;`, the resolver even has to know that the package contains a type named `Immutable`.
+
+P1 already answers this, so the fix is just to say it. The annotation is found like any other library type, through its class file, and that is name resolution. IMM-MARK then compares only the resolved fully qualified name. It never reads anything from the class file.
+
+**Proposed decision.** Add to IMM-MARK in [Immutable.md](analyses/Immutable.md#L41):
+
+> The annotation is identified by its fully qualified name, `io.github.aarongreenhouse.promises.Immutable`. It is usually not part of the analyzed source. Like any library type, its class file is used only to resolve its name (see [Scope](#scope)), and a type is marked if the annotation's name resolves to it.
+
+**Why.** It's one sentence, it follows from P1 and from the spec's assumption that the source compiles, and nothing needs hard-coding beyond the name itself.
+
+**Effect on the tests.** None. One note for later: when the analyzer is run on the test cases, `java/src/main` should not be part of the analyzed source, so that the jar case is the one tested. That's a decision for the test harness, so I'd put it in the session notes for the implementation phase rather than in the spec.
+
+Should I record this as 1.19?
+
+## 2026-12-21 16:49 EST
+
+### Prompt
+
+yes, record it as 1.19
+
+### Response
+
+I recorded 1.19 in [the decisions document](analyses/reviews/immutable/2026-11-issue-8-decisions.md). IMM-MARK gets one sentence saying the annotation is identified by its fully qualified name, `io.github.aarongreenhouse.promises.Immutable`. When it isn't part of the analyzed source, the analyzer finds it through its class file, as it would any library type. That counts as name resolution, so it complies with P1. No tests change.
+
+The note about the test harness went into the session notes, under the implementation phase. When the analyzer runs on the test cases, `java/src/main` should not be part of the analyzed source, so that the tests cover the jar case, which is how users will see it.
+
+The progress markers in the decisions document, the session notes and my memory now say items 1.1 to 1.19 are done. Next is 1.20, cross-package and cross-compilation-unit. Nothing is committed yet.
+
+## 2026-12-21 16:51 EST
+
+### Prompt
+
+commit and push, including claude log
